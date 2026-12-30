@@ -2,9 +2,9 @@ import { PORTFOLIO_CONFIG as CFG } from "./data.js";
 import { initScene3D } from "./scene3d.js";
 
 const MODE_LABELS = {
-  core: "Core Geometry",
-  torus: "Torus Helix",
-  matrix: "Matrix Lattice",
+  laptop: "Dev Laptop",
+  cube: "Code Cube",
+  server: "Server Rack",
 };
 
 const qs = (sel, root = document) => root.querySelector(sel);
@@ -24,7 +24,6 @@ async function copyText(text, successMsg) {
   try {
     await navigator.clipboard.writeText(text);
     showToast(successMsg);
-    return true;
   } catch {
     const ta = document.createElement("textarea");
     ta.value = text;
@@ -35,7 +34,6 @@ async function copyText(text, successMsg) {
     document.execCommand("copy");
     ta.remove();
     showToast(successMsg);
-    return true;
   }
 }
 
@@ -50,19 +48,17 @@ function hydrateContent() {
 
   if (CFG.email) {
     const chip = qs("#direct-email-chip");
-    const txt = qs("#direct-email-text");
     chip.href = `mailto:${CFG.email}`;
-    txt.textContent = CFG.email;
+    qs("#direct-email-text").textContent = CFG.email;
     chip.hidden = false;
   }
 
-  // Highlights
   const highlightsGrid = qs("#highlights-grid");
   highlightsGrid.replaceChildren();
   for (const item of CFG.highlights) {
     const card = document.createElement("div");
     card.className = "highlight-card glass-panel tilt-card";
-    card.dataset.tiltMax = "10";
+    card.dataset.tiltMax = "9";
     const strong = document.createElement("strong");
     strong.textContent = item.value;
     const span = document.createElement("span");
@@ -72,13 +68,12 @@ function hydrateContent() {
     highlightsGrid.appendChild(card);
   }
 
-  // Featured projects
   const projGrid = qs("#featured-projects");
   projGrid.replaceChildren();
   for (const p of CFG.featuredProjects) {
     const card = document.createElement("article");
-    card.className = `project-card glass-panel spotlight-card tilt-card accent-${p.accent || "cyan"}`;
-    card.dataset.tiltMax = "7";
+    card.className = `project-card glass-panel spotlight-card tilt-card accent-${p.accent || "green"}`;
+    card.dataset.tiltMax = "6";
     card.tabIndex = 0;
     card.setAttribute("role", "button");
     card.setAttribute("aria-label", `Inspect ${p.title}`);
@@ -104,10 +99,7 @@ function hydrateContent() {
 
     const foot = document.createElement("div");
     foot.className = "project-foot mono";
-    const inspect = document.createElement("span");
-    inspect.className = "inspect-link";
-    inspect.textContent = "Inspect Architecture ->";
-    foot.appendChild(inspect);
+    foot.textContent = "$ cat README.md →";
 
     card.append(tag, title, summary, tagRow, foot);
     card.addEventListener("click", () => openProjectModal(p));
@@ -120,7 +112,6 @@ function hydrateContent() {
     projGrid.appendChild(card);
   }
 
-  // Timeline
   const timeline = qs("#timeline");
   for (const item of CFG.journey) {
     const row = document.createElement("article");
@@ -157,7 +148,7 @@ function renderSkills(filter = "all") {
   for (const s of list) {
     const card = document.createElement("article");
     card.className = "skill-card glass-panel spotlight-card tilt-card";
-    card.dataset.tiltMax = "11";
+    card.dataset.tiltMax = "9";
     card.style.setProperty("--skill-accent", s.accent);
 
     const top = document.createElement("div");
@@ -170,7 +161,6 @@ function renderSkills(filter = "all") {
     const pct = document.createElement("span");
     pct.className = "skill-pct mono";
     pct.textContent = `${s.level}%`;
-
     top.append(badge, pct);
 
     const name = document.createElement("h3");
@@ -192,26 +182,116 @@ function renderSkills(filter = "all") {
   bindInteractiveCards(grid);
 }
 
-function initCodeTabs() {
+function setSceneModeUI(sceneApi, mode) {
+  sceneApi?.setMode(mode);
+  const label = qs("#telemetry-mode-label");
+  if (label) label.textContent = MODE_LABELS[mode] || mode;
+  qsa("[data-scene-mode]").forEach((b) => {
+    const active = b.dataset.sceneMode === mode;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function initIdeAndTerminal(sceneApi) {
+  const termPane = qs("#terminal-pane");
+  const codePane = qs("#code-pane");
   const codeEl = qs("#code-content");
   const copyBtn = qs("#copy-code-btn");
-  let activeKey = "profile";
-  codeEl.textContent = CFG.codeTabs[activeKey];
+  const out = qs("#cli-output");
+  const form = qs("#cli-form");
+  const input = qs("#cli-input");
+  let activeTab = "terminal";
+
+  const appendLine = (text, cls = "") => {
+    const div = document.createElement("div");
+    div.className = `cli-line ${cls}`.trim();
+    div.textContent = text;
+    out.appendChild(div);
+    out.scrollTop = out.scrollHeight;
+  };
+
+  appendLine("syedali527@dev-station // interactive shell v2.0", "ok");
+  appendLine("Type 'help' for commands or click a chip below.", "info");
+
+  const runCommand = (raw) => {
+    const cmd = raw.trim();
+    if (!cmd) return;
+    appendLine(`syed@dev:~$ ${cmd}`, "cmd");
+    const lower = cmd.toLowerCase();
+
+    if (lower === "help") {
+      appendLine("Commands:\n  whoami        developer bio\n  ls            list sections\n  stack         core tech modules\n  repos         GitHub profile link\n  mode laptop   3D developer laptop\n  mode cube     3D matrix code cube\n  mode server   3D server rack cluster\n  pause / play  toggle 3D motion\n  contact       jump to message composer\n  clear         clear terminal");
+    } else if (lower === "whoami") {
+      appendLine(`${CFG.name} (${CFG.handle})\n${CFG.roleLine}\n${CFG.summary}`, "ok");
+    } else if (lower === "ls") {
+      appendLine("01_about.ts   02_stack.json   03_repos/   04_ci.yml   05_msg.sh", "info");
+    } else if (lower === "stack") {
+      appendLine("frontend : TypeScript, React, Next.js, Three.js, HTML5, CSS3\nbackend  : Node.js, Python, REST APIs\ndata     : PostgreSQL, MongoDB\ntooling  : Git, GitHub Actions, Docker");
+    } else if (lower === "repos") {
+      appendLine(`Opening ${CFG.githubUrl}?tab=repositories ...`, "ok");
+      window.open(`${CFG.githubUrl}?tab=repositories`, "_blank", "noopener,noreferrer");
+    } else if (lower === "contact") {
+      appendLine("Scrolling to 05_msg.sh ...", "info");
+      qs("#contact")?.scrollIntoView({ behavior: "smooth" });
+    } else if (lower === "mode laptop" || lower === "laptop") {
+      setSceneModeUI(sceneApi, "laptop");
+      appendLine("✓ 3D scene switched -> Dev Laptop", "ok");
+    } else if (lower === "mode cube" || lower === "cube") {
+      setSceneModeUI(sceneApi, "cube");
+      appendLine("✓ 3D scene switched -> Matrix Code Cube", "ok");
+    } else if (lower === "mode server" || lower === "server") {
+      setSceneModeUI(sceneApi, "server");
+      appendLine("✓ 3D scene switched -> Server Rack Cluster", "ok");
+    } else if (lower === "pause") {
+      sceneApi?.setPaused(true);
+      qs("#toggle-motion").textContent = "Play";
+      appendLine("3D motion paused.", "info");
+    } else if (lower === "play" || lower === "resume") {
+      sceneApi?.setPaused(false);
+      qs("#toggle-motion").textContent = "Pause";
+      appendLine("3D motion resumed.", "ok");
+    } else if (lower === "clear") {
+      out.replaceChildren();
+    } else {
+      appendLine(`command not found: ${cmd} — try 'help'`, "err");
+    }
+  };
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    runCommand(input.value);
+    input.value = "";
+  });
+  qsa(".cli-chip").forEach((chip) => {
+    chip.addEventListener("click", () => runCommand(chip.dataset.cmd));
+  });
 
   qsa(".code-tab").forEach((btn) => {
     btn.addEventListener("click", () => {
-      activeKey = btn.dataset.tab;
-      codeEl.textContent = CFG.codeTabs[activeKey] || "";
+      activeTab = btn.dataset.tab;
       qsa(".code-tab").forEach((b) => {
-        const isActive = b === btn;
-        b.classList.toggle("active", isActive);
-        b.setAttribute("aria-selected", String(isActive));
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
       });
+      if (activeTab === "terminal") {
+        termPane.hidden = false;
+        codePane.hidden = true;
+      } else {
+        termPane.hidden = true;
+        codePane.hidden = false;
+        codeEl.textContent = CFG.codeTabs[activeTab] || "";
+      }
     });
   });
 
   copyBtn.addEventListener("click", () => {
-    copyText(CFG.codeTabs[activeKey] || "", `Copied ${activeKey} snippet`);
+    if (activeTab === "terminal") {
+      copyText(out.innerText, "Copied terminal log");
+    } else {
+      copyText(CFG.codeTabs[activeTab] || "", `Copied ${activeTab}`);
+    }
   });
 }
 
@@ -234,33 +314,29 @@ function initTypewriter() {
       target.textContent = word.slice(0, charIdx);
       if (charIdx >= word.length) {
         deleting = true;
-        window.setTimeout(tick, 2200);
+        window.setTimeout(tick, 2400);
         return;
       }
-      window.setTimeout(tick, 48);
+      window.setTimeout(tick, 44);
     } else {
       charIdx--;
       target.textContent = word.slice(0, charIdx);
       if (charIdx <= 0) {
         deleting = false;
         roleIdx = (roleIdx + 1) % roles.length;
-        window.setTimeout(tick, 320);
+        window.setTimeout(tick, 300);
         return;
       }
-      window.setTimeout(tick, 26);
+      window.setTimeout(tick, 24);
     }
   };
-  window.setTimeout(() => {
-    deleting = true;
-    tick();
-  }, 2400);
+  window.setTimeout(() => { deleting = true; tick(); }, 2500);
 }
 
 let lastFocusedBeforeModal = null;
 function openProjectModal(project) {
   const modal = qs("#project-modal");
   lastFocusedBeforeModal = document.activeElement;
-
   qs("#modal-tag").textContent = project.tag;
   qs("#modal-title").textContent = project.title;
   qs("#modal-desc").textContent = project.summary;
@@ -286,76 +362,45 @@ function openProjectModal(project) {
   actions.replaceChildren();
   if (project.liveUrl) {
     const a = document.createElement("a");
-    a.className = "btn btn-primary btn-sm";
+    a.className = "btn btn-primary btn-sm mono";
     a.href = project.liveUrl;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
-    a.textContent = "Open Live";
+    a.textContent = "$ open live";
     actions.appendChild(a);
   }
   if (project.repoUrl) {
     const a = document.createElement("a");
-    a.className = "btn btn-secondary btn-sm";
+    a.className = "btn btn-secondary btn-sm mono";
     a.href = project.repoUrl;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
-    a.textContent = "View on GitHub";
+    a.textContent = "$ view source";
     actions.appendChild(a);
   }
 
-  if (typeof modal.showModal === "function") {
-    modal.showModal();
-  } else {
-    modal.setAttribute("open", "");
-  }
+  if (typeof modal.showModal === "function") modal.showModal();
+  else modal.setAttribute("open", "");
 }
 
 function initModal() {
   const modal = qs("#project-modal");
-  const closeBtn = qs("#modal-close");
-
   const closeModal = () => {
     if (typeof modal.close === "function") modal.close();
     else modal.removeAttribute("open");
     lastFocusedBeforeModal?.focus?.();
   };
-
-  closeBtn.addEventListener("click", closeModal);
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) closeModal();
-  });
-  modal.addEventListener("close", () => {
-    lastFocusedBeforeModal?.focus?.();
-  });
+  qs("#modal-close").addEventListener("click", closeModal);
+  modal.addEventListener("click", (e) => { if (e.target === modal) closeModal(); });
+  modal.addEventListener("close", () => lastFocusedBeforeModal?.focus?.());
 }
 
 async function fetchLiveRepos() {
   const container = qs("#repos-grid");
   const fallback = [
-    {
-      name: "syedali527.github.io",
-      description: "Full interactive 3D WebGL developer portfolio with Three.js & GitHub API sync.",
-      language: "JavaScript",
-      stargazers_count: 0,
-      html_url: "https://github.com/syedali527/syedali527.github.io",
-      updated_at: new Date().toISOString(),
-    },
-    {
-      name: "syedali527",
-      description: "Software Developer | Full-Stack Development | Building Modern Web Applications & Innovative Digital Solutions",
-      language: "SVG / Python",
-      stargazers_count: 0,
-      html_url: "https://github.com/syedali527/syedali527",
-      updated_at: new Date().toISOString(),
-    },
-    {
-      name: "ali",
-      description: "Starter workspace repository on GitHub.",
-      language: null,
-      stargazers_count: 0,
-      html_url: "https://github.com/syedali527/ali",
-      updated_at: "2025-02-07T14:43:48Z",
-    },
+    { name: "syedali527.github.io", description: "Developer-mode 3D workstation portfolio with Three.js laptop & CLI.", language: "JavaScript", stargazers_count: 0, html_url: "https://github.com/syedali527/syedali527.github.io", updated_at: new Date().toISOString() },
+    { name: "syedali527", description: "Animated developer terminal GitHub profile & daily telemetry workflow.", language: "Python", stargazers_count: 0, html_url: "https://github.com/syedali527/syedali527", updated_at: new Date().toISOString() },
+    { name: "ali", description: "Starter workspace repository on GitHub.", language: null, stargazers_count: 0, html_url: "https://github.com/syedali527/ali", updated_at: "2025-02-07T14:43:48Z" },
   ];
 
   let repos = fallback;
@@ -368,9 +413,7 @@ async function fetchLiveRepos() {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) repos = data;
     }
-  } catch {
-    // Use fallback gracefully if offline or rate-limited
-  }
+  } catch { /* fallback */ }
 
   container.replaceChildren();
   for (const r of repos.slice(0, 6)) {
@@ -382,16 +425,12 @@ async function fetchLiveRepos() {
 
     const top = document.createElement("div");
     top.className = "repo-top";
-
     const title = document.createElement("strong");
     title.className = "mono";
-    title.textContent = r.name;
-
+    title.textContent = `${r.name}/`;
     const arrow = document.createElement("span");
     arrow.className = "repo-arrow";
-    arrow.setAttribute("aria-hidden", "true");
     arrow.textContent = "↗";
-
     top.append(title, arrow);
 
     const desc = document.createElement("p");
@@ -399,20 +438,15 @@ async function fetchLiveRepos() {
 
     const meta = document.createElement("div");
     meta.className = "repo-meta mono";
-
     const lang = document.createElement("span");
-    lang.textContent = r.language || "Code";
-
+    lang.textContent = r.language || "code";
     const stars = document.createElement("span");
     stars.textContent = `★ ${Number(r.stargazers_count || 0)}`;
-
     const updated = document.createElement("span");
     const d = new Date(r.updated_at || Date.now());
-    updated.textContent = Number.isNaN(d.getTime())
-      ? ""
-      : d.toLocaleDateString(undefined, { month: "short", year: "numeric" });
-
+    updated.textContent = Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { month: "short", year: "numeric" });
     meta.append(lang, stars, updated);
+
     card.append(top, desc, meta);
     container.appendChild(card);
   }
@@ -420,9 +454,7 @@ async function fetchLiveRepos() {
 }
 
 function bindInteractiveCards(root = document) {
-  const finePointer = window.matchMedia("(pointer: fine)").matches;
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!finePointer || reduced) return;
+  if (!window.matchMedia("(pointer: fine)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   qsa(".spotlight-card", root).forEach((card) => {
     if (card.dataset.spotBound) return;
@@ -437,17 +469,14 @@ function bindInteractiveCards(root = document) {
   qsa(".tilt-card", root).forEach((card) => {
     if (card.dataset.tiltBound) return;
     card.dataset.tiltBound = "1";
-    const maxDeg = Number(card.dataset.tiltMax || 8);
-
+    const maxDeg = Number(card.dataset.tiltMax || 7);
     card.addEventListener("pointermove", (e) => {
       const rect = card.getBoundingClientRect();
       const px = (e.clientX - rect.left) / rect.width - 0.5;
       const py = (e.clientY - rect.top) / rect.height - 0.5;
-      card.style.transform = `perspective(900px) rotateX(${(-py * maxDeg).toFixed(2)}deg) rotateY(${(px * maxDeg).toFixed(2)}deg) translateZ(6px)`;
+      card.style.transform = `perspective(900px) rotateX(${(-py * maxDeg).toFixed(2)}deg) rotateY(${(px * maxDeg).toFixed(2)}deg) translateZ(5px)`;
     });
-    card.addEventListener("pointerleave", () => {
-      card.style.transform = "";
-    });
+    card.addEventListener("pointerleave", () => { card.style.transform = ""; });
   });
 
   qsa(".magnetic", root).forEach((btn) => {
@@ -459,82 +488,54 @@ function bindInteractiveCards(root = document) {
       const dy = (e.clientY - (rect.top + rect.height / 2)) * 0.14;
       btn.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
     });
-    btn.addEventListener("pointerleave", () => {
-      btn.style.transform = "";
-    });
+    btn.addEventListener("pointerleave", () => { btn.style.transform = ""; });
   });
 }
 
 function initCustomCursor() {
-  if (!window.matchMedia("(pointer: fine)").matches) return;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!window.matchMedia("(pointer: fine)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const dot = qs("#cursor-dot");
   const ring = qs("#cursor-ring");
   if (!dot || !ring) return;
-
-  let mx = -100, my = -100;
-  let rx = -100, ry = -100;
-  let visible = false;
-
+  let mx = -100, my = -100, rx = -100, ry = -100, vis = false;
   document.addEventListener("pointermove", (e) => {
-    mx = e.clientX;
-    my = e.clientY;
+    mx = e.clientX; my = e.clientY;
     dot.style.transform = `translate(${mx}px, ${my}px)`;
-    if (!visible) {
-      visible = true;
-      dot.style.opacity = "1";
-      ring.style.opacity = "1";
-    }
-    const interactive = e.target.closest("a, button, [role='button'], input, textarea");
-    ring.classList.toggle("active", Boolean(interactive));
+    if (!vis) { vis = true; dot.style.opacity = "1"; ring.style.opacity = "1"; }
+    ring.classList.toggle("active", Boolean(e.target.closest("a, button, [role='button'], input, textarea")));
   }, { passive: true });
-
-  document.addEventListener("pointerleave", () => {
-    visible = false;
-    dot.style.opacity = "0";
-    ring.style.opacity = "0";
-  });
-
-  const animate = () => {
-    rx += (mx - rx) * 0.16;
-    ry += (my - ry) * 0.16;
+  document.addEventListener("pointerleave", () => { vis = false; dot.style.opacity = "0"; ring.style.opacity = "0"; });
+  const loop = () => {
+    rx += (mx - rx) * 0.16; ry += (my - ry) * 0.16;
     ring.style.transform = `translate(${rx}px, ${ry}px)`;
-    requestAnimationFrame(animate);
+    requestAnimationFrame(loop);
   };
-  requestAnimationFrame(animate);
+  requestAnimationFrame(loop);
 }
 
 function initContactForm() {
   const form = qs("#contact-form");
   const feedback = qs("#form-feedback");
-  const submitLabel = qs("#submit-label");
-
-  if (CFG.email) {
-    submitLabel.textContent = "Send via Email Client";
-  }
+  if (CFG.email) qs("#submit-label").textContent = "$ send --via-email";
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = qs("#sender-name").value.trim();
     const contact = qs("#sender-email").value.trim();
     const msg = qs("#sender-msg").value.trim();
-
     if (!name || !contact || !msg) {
-      feedback.textContent = "Please fill in all fields.";
+      feedback.textContent = "error: all fields are required";
       feedback.className = "form-feedback mono err";
       return;
     }
-
     const formatted = `Hi ${CFG.name},\n\nFrom: ${name} (${contact})\n\n${msg}\n\n— Sent via ${CFG.portfolioUrl}`;
     if (CFG.email) {
-      const subject = encodeURIComponent(`Portfolio Inquiry from ${name}`);
-      const body = encodeURIComponent(formatted);
-      window.location.href = `mailto:${CFG.email}?subject=${subject}&body=${body}`;
-      feedback.textContent = "Opening your email client...";
+      window.location.href = `mailto:${CFG.email}?subject=${encodeURIComponent(`Inquiry from ${name}`)}&body=${encodeURIComponent(formatted)}`;
+      feedback.textContent = "opening email client...";
       feedback.className = "form-feedback mono ok";
     } else {
-      await copyText(formatted, "Message brief copied to clipboard");
-      feedback.textContent = "Brief copied! Paste it in a message or connect via GitHub.";
+      await copyText(formatted, "✓ message brief copied");
+      feedback.textContent = "200 OK — brief copied to clipboard";
       feedback.className = "form-feedback mono ok";
     }
     form.reset();
@@ -566,77 +567,53 @@ function initScrollAndNav(sceneApi) {
     header.classList.toggle("scrolled", y > 40);
     const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     bar.style.transform = `scaleX(${Math.min(1, y / max)})`;
-
     if (timeline && railFill) {
       const rect = timeline.getBoundingClientRect();
-      const total = Math.max(1, rect.height);
-      const progress = Math.max(0, Math.min(1, (window.innerHeight * 0.72 - rect.top) / total));
+      const progress = Math.max(0, Math.min(1, (window.innerHeight * 0.72 - rect.top) / Math.max(1, rect.height)));
       railFill.style.transform = `scaleY(${progress})`;
     }
   };
   window.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
 
-  // Reveal observer
-  const revealObs = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("in-view");
-          revealObs.unobserve(entry.target);
-        }
+  const revealObs = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (en.isIntersecting) {
+        en.target.classList.add("in-view");
+        revealObs.unobserve(en.target);
       }
-    },
-    { threshold: 0.14 }
-  );
+    }
+  }, { threshold: 0.14 });
   qsa(".reveal").forEach((el) => revealObs.observe(el));
 
-  // Active section spy -> sync navbar + 3D camera waypoints
-  const sectionObs = new IntersectionObserver(
-    (entries) => {
-      const visible = entries
-        .filter((en) => en.isIntersecting)
-        .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-      if (!visible) return;
-      const id = visible.target.id;
-      sceneApi?.setSection(id);
-      navLinks.forEach((link) => {
-        link.classList.toggle("active", link.getAttribute("href") === `#${id}`);
-      });
-    },
-    { threshold: [0.22, 0.45, 0.65], rootMargin: "-15% 0px -30% 0px" }
-  );
+  const sectionObs = new IntersectionObserver((entries) => {
+    const vis = entries.filter((en) => en.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+    if (!vis) return;
+    const id = vis.target.id;
+    sceneApi?.setSection(id);
+    navLinks.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === `#${id}`));
+  }, { threshold: [0.22, 0.45, 0.65], rootMargin: "-15% 0px -30% 0px" });
   qsa("main section[id]").forEach((sec) => sectionObs.observe(sec));
 }
 
 function initHudControls(sceneApi) {
-  const modeLabel = qs("#telemetry-mode-label");
   const pauseBtn = qs("#toggle-motion");
-
   if (sceneApi.isPaused()) {
     pauseBtn.textContent = "Play";
     pauseBtn.setAttribute("aria-pressed", "true");
   }
-
   qsa("[data-scene-mode]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const mode = btn.dataset.sceneMode;
-      sceneApi.setMode(mode);
-      if (modeLabel) modeLabel.textContent = MODE_LABELS[mode] || mode;
-      qsa("[data-scene-mode]").forEach((b) => {
-        const active = b === btn;
-        b.classList.toggle("active", active);
-        b.setAttribute("aria-pressed", String(active));
-      });
-      showToast(`3D Scene -> ${MODE_LABELS[mode] || mode}`);
+      setSceneModeUI(sceneApi, mode);
+      showToast(`$ mode ${mode}`);
     });
   });
-
   pauseBtn.addEventListener("click", () => {
-    const isPaused = sceneApi.togglePaused();
-    pauseBtn.textContent = isPaused ? "Play" : "Pause";
-    pauseBtn.setAttribute("aria-pressed", String(isPaused));
-    showToast(isPaused ? "3D Motion Paused" : "3D Motion Resumed");
+    const p = sceneApi.togglePaused();
+    pauseBtn.textContent = p ? "Play" : "Pause";
+    pauseBtn.setAttribute("aria-pressed", String(p));
+    showToast(p ? "3D paused" : "3D resumed");
   });
 }
 
@@ -645,14 +622,13 @@ function dismissLoader() {
   if (!loader) return;
   window.setTimeout(() => {
     loader.classList.add("done");
-    window.setTimeout(() => loader.remove(), 650);
+    window.setTimeout(() => loader.remove(), 600);
   }, 420);
 }
 
 async function boot() {
   hydrateContent();
   renderSkills("all");
-  initCodeTabs();
   initTypewriter();
   initModal();
   initContactForm();
@@ -670,18 +646,15 @@ async function boot() {
     });
   });
 
-  qs("#copy-handle-btn").addEventListener("click", () => {
-    copyText(CFG.handle, `Copied ${CFG.handle}`);
-  });
-
+  qs("#copy-handle-btn").addEventListener("click", () => copyText(CFG.handle, `Copied ${CFG.handle}`));
   bindInteractiveCards(document);
 
-  const canvas = qs("#bg-canvas");
-  const sceneApi = await initScene3D(canvas, (engineLabel) => {
-    const labelEl = qs("#renderer-label");
-    if (labelEl) labelEl.textContent = engineLabel;
+  const sceneApi = await initScene3D(qs("#bg-canvas"), (label) => {
+    const el = qs("#renderer-label");
+    if (el) el.textContent = label;
   });
 
+  initIdeAndTerminal(sceneApi);
   initScrollAndNav(sceneApi);
   initHudControls(sceneApi);
   fetchLiveRepos();
