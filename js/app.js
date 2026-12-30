@@ -404,16 +404,20 @@ async function fetchLiveRepos() {
   ];
 
   let repos = fallback;
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctrl ? window.setTimeout(() => ctrl.abort(), 5500) : 0;
   try {
     const res = await fetch(
       `https://api.github.com/users/${encodeURIComponent(CFG.username)}/repos?sort=updated&per_page=12`,
-      { headers: { Accept: "application/vnd.github+json" } }
+      { headers: { Accept: "application/vnd.github+json" }, signal: ctrl?.signal }
     );
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) repos = data;
     }
-  } catch { /* fallback */ }
+  } catch { /* fallback */ } finally {
+    if (timer) clearTimeout(timer);
+  }
 
   container.replaceChildren();
   for (const r of repos.slice(0, 6)) {
@@ -576,24 +580,39 @@ function initScrollAndNav(sceneApi) {
   window.addEventListener("scroll", onScroll, { passive: true });
   onScroll();
 
-  const revealObs = new IntersectionObserver((entries) => {
-    for (const en of entries) {
-      if (en.isIntersecting) {
-        en.target.classList.add("in-view");
-        revealObs.unobserve(en.target);
+  if ("IntersectionObserver" in window) {
+    const revealObs = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        if (en.isIntersecting) {
+          en.target.classList.add("in-view");
+          revealObs.unobserve(en.target);
+        }
       }
-    }
-  }, { threshold: 0.14 });
-  qsa(".reveal").forEach((el) => revealObs.observe(el));
+    }, { threshold: 0.04, rootMargin: "0px 0px -4% 0px" });
+    qsa(".reveal").forEach((el) => revealObs.observe(el));
 
-  const sectionObs = new IntersectionObserver((entries) => {
-    const vis = entries.filter((en) => en.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-    if (!vis) return;
-    const id = vis.target.id;
-    sceneApi?.setSection(id);
-    navLinks.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === `#${id}`));
-  }, { threshold: [0.22, 0.45, 0.65], rootMargin: "-15% 0px -30% 0px" });
-  qsa("main section[id]").forEach((sec) => sectionObs.observe(sec));
+    // Safety fallback: ensure no section stays stuck at opacity 0 on short/tall/slow screens.
+    window.setTimeout(() => {
+      qsa(".reveal:not(.in-view)").forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.top < window.innerHeight * 1.15) el.classList.add("in-view");
+      });
+    }, 900);
+    window.setTimeout(() => {
+      qsa(".reveal:not(.in-view)").forEach((el) => el.classList.add("in-view"));
+    }, 2400);
+
+    const sectionObs = new IntersectionObserver((entries) => {
+      const vis = entries.filter((en) => en.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+      if (!vis) return;
+      const id = vis.target.id;
+      sceneApi?.setSection(id);
+      navLinks.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === `#${id}`));
+    }, { threshold: [0.15, 0.4, 0.65], rootMargin: "-12% 0px -28% 0px" });
+    qsa("main section[id]").forEach((sec) => sectionObs.observe(sec));
+  } else {
+    qsa(".reveal").forEach((el) => el.classList.add("in-view"));
+  }
 }
 
 function initHudControls(sceneApi) {
@@ -626,13 +645,63 @@ function dismissLoader() {
   }, 420);
 }
 
-async function boot() {
-  hydrateContent();
-  renderSkills("all");
-  initTypewriter();
-  initModal();
-  initContactForm();
-  initCustomCursor();
+function createSceneProxy() {
+  let target = null;
+  let pendingMode = null;
+  let pendingSection = "hero";
+  let pendingPaused = null;
+  return {
+    attach(api) {
+      target = api;
+      if (pendingSection) api.setSection(pendingSection);
+      if (pendingMode) api.setMode(pendingMode);
+      if (pendingPaused !== null) api.setPaused(pendingPaused);
+    },
+    setMode(mode) {
+      pendingMode = mode;
+      target?.setMode(mode);
+    },
+    setSection(id) {
+      pendingSection = id;
+      target?.setSection(id);
+    },
+    setPaused(next) {
+      pendingPaused = Boolean(next);
+      return target ? target.setPaused(pendingPaused) : pendingPaused;
+    },
+    togglePaused() {
+      const next = target ? target.togglePaused() : !Boolean(pendingPaused);
+      pendingPaused = next;
+      return next;
+    },
+    isPaused() {
+      return target ? target.isPaused() : Boolean(pendingPaused);
+    },
+  };
+}
+
+function safeRun(label, fn) {
+  try {
+    fn();
+  } catch (err) {
+    console.error(`[portfolio] ${label} failed:`, err);
+  }
+}
+
+function boot() {
+  window.__PORTFOLIO_BOOTED = true;
+  const sceneProxy = createSceneProxy();
+
+  // 1. Render ALL UI immediately — never block on Three.js CDN!
+  safeRun("hydrateContent", hydrateContent);
+  safeRun("renderSkills", () => renderSkills("all"));
+  safeRun("initTypewriter", initTypewriter);
+  safeRun("initModal", initModal);
+  safeRun("initContactForm", initContactForm);
+  safeRun("initCustomCursor", initCustomCursor);
+  safeRun("initIdeAndTerminal", () => initIdeAndTerminal(sceneProxy));
+  safeRun("initScrollAndNav", () => initScrollAndNav(sceneProxy));
+  safeRun("initHudControls", () => initHudControls(sceneProxy));
 
   qsa(".filter-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
@@ -646,19 +715,29 @@ async function boot() {
     });
   });
 
-  qs("#copy-handle-btn").addEventListener("click", () => copyText(CFG.handle, `Copied ${CFG.handle}`));
-  bindInteractiveCards(document);
+  qs("#copy-handle-btn")?.addEventListener("click", () => copyText(CFG.handle, `Copied ${CFG.handle}`));
+  safeRun("bindInteractiveCards", () => bindInteractiveCards(document));
 
-  const sceneApi = await initScene3D(qs("#bg-canvas"), (label) => {
-    const el = qs("#renderer-label");
-    if (el) el.textContent = label;
-  });
-
-  initIdeAndTerminal(sceneApi);
-  initScrollAndNav(sceneApi);
-  initHudControls(sceneApi);
-  fetchLiveRepos();
+  // Dismiss loader fast (UI is already ready) & stream GitHub repos in parallel.
+  fetchLiveRepos().catch((err) => console.warn("[portfolio] repos fallback:", err));
   dismissLoader();
+
+  // 2. Load 3D WebGL engine asynchronously with automatic 7.5s timeout + Canvas 2D fallback.
+  const labelEl = qs("#renderer-label");
+  if (labelEl) labelEl.textContent = "LOADING 3D...";
+  initScene3D(qs("#bg-canvas"), (label, isPaused) => {
+    if (labelEl) labelEl.textContent = label;
+    const pauseBtn = qs("#toggle-motion");
+    if (pauseBtn && isPaused) {
+      pauseBtn.textContent = "Play";
+      pauseBtn.setAttribute("aria-pressed", "true");
+    }
+  })
+    .then((api) => sceneProxy.attach(api))
+    .catch((err) => {
+      console.error("[portfolio] scene3d error:", err);
+      if (labelEl) labelEl.textContent = "2D FALLBACK";
+    });
 }
 
 boot();

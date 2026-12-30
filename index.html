@@ -18,10 +18,13 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"
       }
     }
   </script>
+  <link rel="modulepreload" href="./js/app.js" />
+  <link rel="modulepreload" href="./js/data.js" />
+  <link rel="modulepreload" href="./js/scene3d.js" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -87,7 +90,7 @@
     <!-- HERO -->
     <section id="hero" class="hero section">
       <div class="container hero-grid">
-        <div class="hero-copy reveal">
+        <div class="hero-copy reveal in-view">
           <div class="status-pill mono">
             <span class="status-dot" aria-hidden="true"></span>
             <span id="hero-status">SYSTEM: ONLINE · 200 OK · OPEN TO COLLAB</span>
@@ -372,6 +375,38 @@
   </dialog>
 
   <div id="toast" class="toast mono" role="status" aria-live="polite"></div>
+  <script>
+    // Safety net: never leave the user stuck on the boot loader (e.g., file:// CORS or blocked module).
+    (function () {
+      function unblock(msg) {
+        var loader = document.getElementById("loader");
+        if (loader) {
+          loader.classList.add("done");
+          setTimeout(function () { loader.remove(); }, 400);
+        }
+        document.querySelectorAll(".reveal").forEach(function (el) {
+          el.classList.add("in-view");
+        });
+        if (msg) {
+          var t = document.getElementById("toast");
+          if (t) {
+            t.textContent = msg;
+            t.classList.add("show");
+          }
+        }
+      }
+      if (location.protocol === "file:") {
+        document.addEventListener("DOMContentLoaded", function () {
+          unblock("Open https://syedali527.github.io/ (browsers block ES modules on file://)");
+        });
+      }
+      setTimeout(function () {
+        if (!window.__PORTFOLIO_BOOTED) {
+          unblock(location.protocol === "file:" ? "Open via HTTP server or https://syedali527.github.io/" : "");
+        }
+      }, 2800);
+    })();
+  </script>
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>

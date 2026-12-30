@@ -59,6 +59,25 @@ function createSoftDotTexture(THREE) {
   return tex;
 }
 
+function drawRoundRect(ctx, x, y, w, h, r) {
+  if (typeof ctx.roundRect === "function") {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
 function createHoloCardTexture(THREE, title, lines, accent) {
   const c = document.createElement("canvas");
   c.width = 360;
@@ -67,8 +86,7 @@ function createHoloCardTexture(THREE, title, lines, accent) {
   ctx.fillStyle = "rgba(6, 16, 13, 0.92)";
   ctx.strokeStyle = accent;
   ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.roundRect(6, 6, 348, 148, 18);
+  drawRoundRect(ctx, 6, 6, 348, 148, 18);
   ctx.fill();
   ctx.stroke();
 
@@ -254,13 +272,25 @@ export async function initScene3D(canvas, onStatus) {
   let activeSection = "hero";
 
   try {
-    const THREE = await import("three");
+    const loadWithTimeout = (ms) =>
+      Promise.race([
+        import("three"),
+        new Promise((_, reject) =>
+          window.setTimeout(() => reject(new Error("Three.js CDN timeout")), ms)
+        ),
+      ]);
+    const THREE = await loadWithTimeout(7500);
     const controller = setupThreeScene(THREE, canvas, {
       getMode: () => currentMode,
       getSection: () => activeSection,
       isPaused: () => paused,
     });
     if (onStatus) onStatus("WEBGL 3D", paused);
+
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      if (onStatus) onStatus("CONTEXT LOST", true);
+    });
 
     const api = {
       setMode(mode) {
@@ -337,7 +367,8 @@ function setupThreeScene(THREE, canvas, state) {
   scene.fog = new THREE.FogExp2(0x050807, 0.036);
 
   const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.1, 100);
-  camera.position.set(0, 0.72, 8.8);
+  const initPullback = camera.aspect < 1.35 ? Math.min(7.5, (1.35 / Math.max(0.4, camera.aspect) - 1) * 4.4) : 0;
+  camera.position.set(0, 0.72, 8.8 + initPullback);
 
   // Lighting tuned for carbon metal + phosphor green + IDE amber/sky
   scene.add(new THREE.AmbientLight(0xd1fae5, 0.52));
@@ -759,7 +790,9 @@ function setupThreeScene(THREE, canvas, state) {
     pointer.y += (pointer.ty - pointer.y) * 0.045;
 
     const wp = SECTION_WAYPOINTS[state.getSection()] || SECTION_WAYPOINTS.hero;
+    const aspect = camera.aspect || 1;
     const mobile = window.innerWidth < 960;
+    const aspectPullback = aspect < 1.35 ? Math.min(7.5, (1.35 / Math.max(0.4, aspect) - 1) * 4.4) : 0;
     const tx = mobile ? 0 : wp.groupX;
     const ty = mobile ? 0.95 : wp.groupY;
     const ts = mobile ? wp.groupScale * 0.56 : wp.groupScale;
@@ -775,7 +808,7 @@ function setupThreeScene(THREE, canvas, state) {
 
     camera.position.x += (wp.camX + pointer.x * 0.45 - camera.position.x) * 0.045;
     camera.position.y += (wp.camY + pointer.y * 0.25 - camera.position.y) * 0.045;
-    camera.position.z += (wp.camZ - camera.position.z) * 0.045;
+    camera.position.z += (wp.camZ + aspectPullback - camera.position.z) * 0.045;
     camera.lookAt(stage.position.x * 0.24, stage.position.y * 0.16 + 0.2, 0);
 
     // Update animated CanvasTextures ~7 fps for low CPU overhead
